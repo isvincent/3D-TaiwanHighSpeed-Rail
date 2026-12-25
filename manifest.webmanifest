@@ -1,0 +1,93 @@
+{
+  "id": "./",
+  "name": "台灣高鐵 3D 全線導覽",
+  "short_name": "高鐵 3D",
+  "description": "台灣高鐵十二座車站的 3D 導覽，可走進大廳、搭車和駕駛。",
+  "lang": "zh-Hant-TW",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#22282b",
+  "theme_color": "#22282b",
+  "categories": [
+    "education",
+    "travel"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "台北站",
+      "url": "./#s=taipei",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "台中站語音導覽",
+      "url": "./#tour=taichung",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "左營站",
+      "url": "./#s=zuoying",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "docs/screenshot-wide.jpg",
+      "sizes": "1235x772",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "新竹站外觀"
+    },
+    {
+      "src": "docs/screenshot-hall.jpg",
+      "sizes": "1235x772",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "台中站大廳"
+    },
+    {
+      "src": "docs/screenshot-phone.jpg",
+      "sizes": "390x844",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "手機版新竹站"
+    }
+  ]
+}

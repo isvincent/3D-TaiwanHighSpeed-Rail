@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>台灣高鐵 3D 全線導覽｜十二座車站與行駛中的列車</title><meta name="description" content="台灣高鐵十二座車站的 3D 導覽：真實路線底圖、行駛中的 700T 列車、可互動的車站大廳與月台、駕駛室與語音教學。"><meta name="theme-color" content="#22282b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2322282b'/%3E%3Cpath d='M4 20c6-9 14-11 24-11v7c-8 0-14 1-20 7z' fill='%23fff'/%3E%3Cpath d='M4 22h24v3H4z' fill='%23e8630a'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="高鐵 3D"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:type" content="website"><meta property="og:title" content="台灣高鐵 3D 全線導覽"><meta property="og:description" content="十二座車站的 3D 導覽，列車正在行駛，可走進大廳、搭車和駕駛。"><meta property="og:image" content="docs/screenshot-wide.jpg">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.js"}}</script></head>
+<body data-mode="map" class="pre">
+<canvas id="gl" aria-label="台灣高鐵 3D 場景"></canvas><div id="marks"></div>
+<header id="top"><button id="home" title="回到全景"><b>台灣高鐵 3D</b><span id="where">全線總覽</span></button>
+ <nav id="tools"><button data-a="home">回到全景</button><button data-a="layer">衛星底圖</button><button data-a="light">日夜：自動</button><button data-a="wx">天氣：晴</button><button data-a="trip">行程</button><button data-a="quiz">測驗集章</button><button data-a="occ">行控中心</button><button data-a="gmap">Google 地圖</button><button data-a="photo">拍照</button><button data-a="share">分享</button><button data-a="sound" aria-pressed="false">音效：關</button><button data-a="install" id="inst" hidden>安裝</button><button data-a="help">說明</button></nav>
+ <button id="more" aria-label="開啟選單">選單</button></header>
+<aside id="panel"><button id="fold" aria-label="收合面板">收合</button><div id="pbody"></div></aside>
+<section id="clock"><div class="t" id="ct">00:00:00</div><div class="s" id="cs"></div><div id="spd" role="group" aria-label="時間倍率"></div></section>
+<section id="cabui" hidden><div id="gauge"><b id="gk">0</b><span>km/h</span><em id="gl2"></em></div><div id="keys"></div><p id="dmsg"></p></section>
+<section id="cap" hidden aria-live="polite"><div class="h"><b id="capt"></b><span id="capn"></span></div><p id="capx"></p><div class="bar"><i id="capb"></i></div><div class="c"><button data-t="prev">上一段</button><button data-t="play">暫停</button><button data-t="next">下一段</button><button data-t="mute">朗讀：開</button><label>語速 <input id="rate" type="range" min=".7" max="1.5" step=".1" value="1"></label><button data-t="stop">結束導覽</button></div></section>
+<section id="walkui" hidden><div id="wlv" role="group" aria-label="樓層"></div><button id="wend">結束漫步</button></section><div id="joy" aria-hidden="true"><i></i></div><button id="act" hidden></button><div id="flash"></div>
+<footer id="strip"><div id="line"><canvas id="lc"></canvas></div></footer>
+<dialog id="dlg"><button class="x" data-x aria-label="關閉">關閉</button><div id="dbody"></div></dialog>
+<div id="toast" role="status"></div>
+<noscript>這個網站需要開啟 JavaScript。</noscript>
+<div id="cover"><div><h1>台灣高鐵 3D</h1><p>十二座車站，三百五十公里，列車正在行駛。</p><div id="go"><button id="g1" disabled>開始語音導覽</button><button id="g2" disabled>自己逛</button></div><small id="load">正在載入路線…</small></div></div>
+<script src="lib/gsap.min.js"></script><script type="module" src="js/pwa.js"></script><script type="module" src="js/main.js"></script></body></html>

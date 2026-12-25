@@ -1,0 +1,94 @@
+// 進階功能：站內漫步、天氣、行程查詢、測驗與集章、拍照、分享連結
+import * as THREE from 'three';
+import {O,clamp,lerp} from './geo.js';
+import {ORDER,CARS,fmt} from './sim.js';
+import {HALL} from './exterior.js';
+import {ST} from './data.js';
+const $=q=>document.querySelector(q),PI=Math.PI,KEY='hsr3d-stamps',TITLE='台灣高鐵 3D';
+const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return{}}},save=s=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}};
+const today=()=>{const d=new Date,p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`},mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+export function extras(C){ // C：主程式提供的狀態與動作
+const {cam,ctl,scene,R,toast,dlg,audio,voice,env}=C,X={walk:null,wx:0};
+// ── 站內漫步
+const held={},stick={x:0,y:0},e_=new THREE.Euler,q_=new THREE.Quaternion,v=new THREE.Vector3;
+const levels=I=>[{n:'大廳',y:I.cy},...I.pl.map((p,i)=>({n:`第 ${i+1} 月台`,y:I.py,p}))];
+X.startWalk=(li=0,at)=>{const I=C.inner[C.cur];if(!I){toast('車站還在載入，請稍等一下。');return}C.killFly();const L=levels(I),l=L[li],w=X.walk={I,L,li,pitch:-.04,bob:0,lane:null};
+  if(l.p){const e=l.p.edges[0];w.x=at?.x??5;w.z=l.p.c+e*Math.max(0,l.p.w/2-2.6);w.yaw=e<0?.75:PI-.75}else{w.x=I.cx+5;w.z=I.zg+I.f*7;w.yaw=I.f>0?0:PI}
+  cam.fov=62;cam.updateProjectionMatrix();document.body.classList.add('walk');$('#walkui').hidden=false;bar();if(!X.told){X.told=1;toast(C.touch||innerWidth<821?'左下圓盤移動，拖曳畫面轉頭。':'W A S D 或方向鍵走動，拖曳畫面轉頭，按 Shift 快走。')}};
+X.endWalk=()=>{if(!X.walk)return;X.walk=null;stick.x=stick.y=0;for(const k in held)held[k]=0;document.body.classList.remove('walk');$('#walkui').hidden=true;ctl.enabled=true};
+const bar=()=>{const w=X.walk;$('#wlv').innerHTML=w.L.map((l,i)=>`<button data-l="${i}" aria-pressed="${i===w.li}">${l.n}</button>`).join('')};
+function free(w,x,z){const I=w.I,l=w.L[w.li],p=l.p;
+  if(p){const m=s=>p.edges.includes(s)?1.4:.45;if(Math.abs(x)>150||z<p.c-p.w/2+m(-1)||z>p.c+p.w/2-m(1))return false;const lift=I.ug||I.sur?-11.5:0;if(Math.abs(x-lift)<1.6&&Math.abs(z-p.c)<1.6)return false;if(Math.abs(x)>14.6&&Math.abs(x)<(I.py>I.cy?41.5:31)&&Math.abs(z-p.c)<1.85)return false;if(I.ug&&Math.abs(x)>8&&Math.abs(x-Math.round(x/15)*15)<.85&&Math.abs(z-p.c-(p.s||0)*1.2)<.85)return false;return true}
+  const b=I.box;if(x<b.x0+.8||x>b.x1-.8||z<b.z0+.8||z>b.z1-.8)return false;if((z-I.zf)*I.f>-1.6)return false;
+  if(Math.abs(z-I.zg)<1.25&&!I.gates.some(g=>Math.abs(g.x-x)<.58))return false;
+  const e=I.ex.g.position;if(Math.hypot(x-e.x,z-e.z)<3.1)return false;if(Math.abs(x-I.cx+26)<6&&Math.abs(z-I.zf+I.f*3.4)<1)return false;
+  const lift=I.ug||I.sur?-11.5:0;for(const q of I.pl){if(Math.abs(x-lift)<1.6&&Math.abs(z-q.c)<1.6)return false;if(Math.abs(x)>14.6&&Math.abs(x)<(I.py>I.cy?22:41)&&Math.abs(z-q.c)<1.85)return false}return true}
+X.walkCam=dt=>{const w=X.walk,I=w.I,l=w.L[w.li];ctl.enabled=false;let fx=(held.KeyW||held.ArrowUp?1:0)-(held.KeyS||held.ArrowDown?1:0)-stick.y,sx=(held.KeyD?1:0)-(held.KeyA?1:0)+stick.x;w.yaw-=((held.ArrowRight||held.KeyE?1:0)-(held.ArrowLeft||held.KeyQ?1:0))*dt*1.9;
+  const n=Math.hypot(fx,sx);if(n>.08){const k=Math.min(1,n)/n*(held.ShiftLeft||held.ShiftRight?5.2:2.6)*dt;fx*=k;sx*=k;const c=Math.cos(w.yaw),s=Math.sin(w.yaw),dx=-s*fx+c*sx,dz=-c*fx-s*sx;if(free(w,w.x+dx,w.z+dz)){w.x+=dx;w.z+=dz}else if(free(w,w.x+dx,w.z))w.x+=dx;else if(free(w,w.x,w.z+dz))w.z+=dz;w.bob+=dt*9}
+  let lane=null;if(!l.p)for(const g of I.gates)if(Math.abs(g.x-w.x)<1&&Math.abs(w.z-I.zg)<2.6){g.hold=.5;lane=g}if(lane&&!w.lane)audio.gate();w.lane=lane;
+  I.g.updateMatrixWorld();v.set(w.x,l.y+1.6+(C.reduce?0:Math.sin(w.bob)*.022),w.z).applyMatrix4(I.g.matrixWorld);cam.position.copy(v);q_.setFromEuler(e_.set(w.pitch,w.yaw,0,'YXZ'));cam.quaternion.copy(I.g.quaternion).multiply(q_);ctl.target.set(0,0,-20).applyQuaternion(cam.quaternion).add(cam.position)};
+const cv=R.domElement;let look=null;cv.addEventListener('pointerdown',e=>{if(X.walk&&!look)look={id:e.pointerId,x:e.clientX,y:e.clientY}});
+addEventListener('pointermove',e=>{if(!X.walk||!look||e.pointerId!==look.id)return;if(!X.walk.I.drag){X.walk.yaw+=(e.clientX-look.x)*.0042;X.walk.pitch=clamp(X.walk.pitch+(e.clientY-look.y)*.0034,-1.1,1.1)}look.x=e.clientX;look.y=e.clientY});
+for(const t of['pointerup','pointercancel'])addEventListener(t,e=>{if(look?.id===e.pointerId)look=null});
+const mv=/^(Key[WASDQE]|Arrow|Shift)/;addEventListener('keydown',e=>{if(!X.walk||e.target.closest?.('input,select,dialog')||e.ctrlKey||e.metaKey)return;if(mv.test(e.code)){held[e.code]=1;e.preventDefault()}if(e.code==='Escape')C.goStation(C.cur,'hall')});addEventListener('keyup',e=>{held[e.code]=0});addEventListener('blur',()=>{for(const k in held)held[k]=0});
+const js=$('#joy'),kn=js.firstElementChild;let jp=null;const jm=e=>{const r=js.getBoundingClientRect(),h=r.width/2;let x=(e.clientX-r.left-h)/h,y=(e.clientY-r.top-h)/h;const n=Math.hypot(x,y);if(n>1){x/=n;y/=n}stick.x=x;stick.y=y;kn.style.transform=`translate(${x*h*.6}px,${y*h*.6}px)`};
+js.addEventListener('pointerdown',e=>{jp=e.pointerId;try{js.setPointerCapture(jp)}catch{}jm(e)});js.addEventListener('pointermove',e=>{if(e.pointerId===jp)jm(e)});for(const t of['pointerup','pointercancel'])js.addEventListener(t,e=>{if(e.pointerId===jp){jp=null;stick.x=stick.y=0;kn.style.transform=''}});
+$('#wlv').onclick=e=>{const i=e.target.dataset.l;if(i!==undefined){audio.ui();X.startWalk(+i)}};$('#wend').onclick=()=>{audio.ui();C.goStation(C.cur,'hall')};
+// ── 情境按鈕：上車、下車
+let doAct=null,aT=0;const actB=$('#act');actB.onclick=()=>{audio.ui();doAct?.()};
+const setAct=(t,f)=>{doAct=f;if(actB.textContent!==t)actB.textContent=t;actB.hidden=!t};
+function context(me,list){const w=X.walk,p=w?.L[w.li].p;if(p){const t=list.find(t=>t.at===C.cur&&t.door>.4&&!t.manual&&p.edges.some(e=>Math.abs(t.lat-p.c-e*p.w/2)<4));if(t)return setAct(`搭上 ${t.id} 次，往${ST[t.tr.stops.at(-1)].n}`,()=>{const d=X.dest;C.board(t.id,'seat');X.dest=d})}
+  const r=C.ride;if(r&&me&&!me.manual&&me.at){if(X.dest===me.at&&X.told2!==me.id+me.at){X.told2=me.id+me.at;audio.chime();toast(`目的地${ST[me.at].n}站到了。`)}const k=me.at,lat=me.lat;return setAct(`在${ST[k].n}站下車`,async()=>{X.dest=null;await C.goStation(k);const I=C.inner[k];if(!I||C.cur!==k)return;let li=I.pl.findIndex(p=>p.edges.some(e=>Math.abs(lat-p.c-e*p.w/2)<4));X.startWalk(li<0?1:li+1,{x:CARS[6]+10.6})})}setAct('')}
+// ── 天氣
+const WX=['晴','陰','雨','霧'],grey=new THREE.Color,N=C.touch?900:1700,box=[56,34],P=new Float32Array(N*3),B=new Float32Array(N*6);for(let i=0;i<N;i++){P[i*3]=Math.random()*box[0];P[i*3+1]=Math.random()*box[1];P[i*3+2]=Math.random()*box[0]}
+const rg=new THREE.BufferGeometry;rg.setAttribute('position',new THREE.BufferAttribute(B,3).setUsage(THREE.DynamicDrawUsage));const rain=new THREE.LineSegments(rg,new THREE.LineBasicMaterial({color:'#c3d3dc',transparent:true,opacity:.6,depthWrite:false,fog:false}));rain.frustumCulled=false;rain.visible=false;rain.renderOrder=9;scene.add(rain);
+X.setWx=i=>{X.wx=(i+4)%4;$('[data-a=wx]').textContent='天氣：'+WX[X.wx];C.relight();audio.rain?.(0);env.r=X.wx===2?18:X.wx?1:0};
+X.tint=(a,b)=>{if(!X.wx)return;const l=lerp(X.wx===3?.72:X.wx===2?.5:.62,.13,C.night),k=X.wx===1?.72:.92;grey.setRGB(l*.95,l,l*1.05);b.lerp(grey,k);a.lerp(grey.multiplyScalar(X.wx===3?1:.8),k)};
+X.sun=()=>[1,.38,.24,.22][X.wx];X.fog=(f,cd,h)=>{if(X.wx<2||h>4000)return;const m=X.wx===3?420:1900;f.far=Math.min(f.far,m+cd*1.5+h*2);f.near=Math.min(f.near,f.far*.04)};
+X.rainStep=(dt,me)=>{const h=cam.position.y,r=C.ride,fp=r&&(r.view==='cab'||r.view==='seat');const on=X.wx===2&&h>-1&&h<700&&!(me&&C.route.inTunnel(me.s));rain.visible=on;X.rv=on?(X.walk||fp?.5:1):0;if(!on)return;
+  const cov=[];for(const k of ORDER){const s=C.stW[k];if(Math.hypot(s.x-O.x-cam.position.x,s.z-O.z-cam.position.z)<420)cov.push([s.x-O.x,s.z-O.z,Math.cos(s.yaw),Math.sin(s.yaw),HALL[k],C.inner[k]?.box,s.y])}
+  const g=fp&&(r.view==='cab'?C.cab.g:C.car.g),gc=g&&Math.cos(g.rotation.y),gs=g&&Math.sin(g.rotation.y),[W,H]=box,cx=cam.position.x,cz=cam.position.z,wrap=(a,c,w)=>c-w/2+(((a-c+w/2)%w)+w)%w;let j=0;
+  for(let i=0;i<N;i++){const q=i*3;P[q+1]-=dt*(17+i%5);P[q]+=dt*1.6;const x=wrap(P[q],cx,W),y=wrap(P[q+1],h+2,H),z=wrap(P[q+2],cz,W);P[q]=x;P[q+1]=y;P[q+2]=z;let hide=y<0||Math.hypot(x-cx,y-h,z-cz)<1.6;
+    for(const c of cov){if(hide)break;const dx=x-c[0],dz=z-c[1],lx=dx*c[2]-dz*c[3],lz=dx*c[3]+dz*c[2],H_=c[4],b=c[5];if(c[6]>0&&Math.abs(lx)<165&&Math.abs(lz)<18&&y<19)hide=true;else if(b&&lx>b.x0-2&&lx<b.x1+2&&(H_.f>0?lz<b.z1+4&&lz>0:lz>b.z0-4&&lz<0)&&y<H_.h)hide=true}
+    if(!hide&&g){const dx=x-g.position.x,dz=z-g.position.z,lz=dx*gs+dz*gc,lx=dx*gc-dz*gs;if(Math.abs(lz)<1.9&&lx<1&&y<g.position.y+4.2)hide=true}
+    const o=i*6,ln=hide?0:.55;B[o]=x;B[o+1]=y;B[o+2]=z;B[o+3]=x-ln*.09;B[o+4]=y+ln;B[o+5]=z}
+  rg.attributes.position.needsUpdate=true};
+X.tick=(dt,me,list)=>{X.rainStep(dt,me);if((aT+=dt)>.25){aT=0;context(me,list);audio.rain?.(X.rv||0);if(X.wx===2)env.r=clamp(env.r+(Math.random()-.5)*3,10,34)}};
+// ── 行程查詢
+X.trip=()=>{const a=C.cur||'taipei',opt=s=>ORDER.map(k=>`<option value="${k}"${k===s?' selected':''}>${ST[k].n}</option>`).join('');dlg(`<h2>行程查詢</h2><p>選起點和終點，就能找到接下來的模擬班次，並直接搭上車。</p><div class="row trip"><label>從 <select id="ta">${opt(a)}</select></label><button class="b" id="tx">對調</button><label>到 <select id="tz">${opt(a==='zuoying'?'taipei':'zuoying')}</select></label></div><p id="ts"></p><table id="tt"></table>`);
+  const go=()=>{const A=$('#ta').value,Z=$('#tz').value;if(A===Z){$('#ts').textContent='起點和終點相同，請換一站。';$('#tt').innerHTML='';return}const sim=C.sim,st=C.route.st,km=Math.abs(st[A]-st[Z])/1000,dir=st[Z]>st[A]?1:-1,L=sim.board(A,C.T,40,dir).filter(n=>n.stops.indexOf(Z)>n.stops.indexOf(A)).slice(0,6).map(n=>{const tr=sim.trips.find(t=>t.id===n.id),b=tr.tl.find(q=>q.k===Z);return{...n,b:b.arr,m:Math.round((b.arr-n.dep)/60),st:n.stops.indexOf(Z)-n.stops.indexOf(A)-1}}),f=Math.min(...L.map(n=>n.m));
+    $('#ts').innerHTML=L.length?`路線長約 <b>${km.toFixed(0)} 公里</b>，這幾班最快 <b>${f} 分鐘</b>。同樣的距離，開車以時速 100 公里不停地走，約需 ${Math.round(km*.6)} 分鐘。`:'今天沒有班次了。';
+    $('#tt').innerHTML=L.length?'<tr><th>車次</th><th>出發</th><th>抵達</th><th>車程</th><th>中途停靠</th><th></th></tr>'+L.map(n=>`<tr><td><b>${n.id}</b></td><td>${fmt(n.dep)}</td><td>${fmt(n.b)}</td><td>${n.m} 分</td><td>${n.st?n.st+' 站':'直達'}</td><td><button class="b" data-g="${n.id}|${n.dep}">搭這班</button></td></tr>`).join(''):''};
+  $('#ta').onchange=$('#tz').onchange=go;$('#tx').onclick=()=>{const t=$('#ta').value;$('#ta').value=$('#tz').value;$('#tz').value=t;go()};$('#tt').onclick=e=>{const g=e.target.dataset.g;if(!g)return;const[id,dep]=g.split('|'),Z=$('#tz').value,A=$('#ta').value;audio.ui();C.stopTour();C.T=+dep-20;C.board(id,'seat');X.dest=Z;toast(`時間調到 ${fmt(+dep)} 發車前。${ST[A].n}到${ST[Z].n}，到站時會提醒你下車。`)};go()};
+// ── 測驗與集章
+const day=k=>ST[k].open.replace(/ ?(啟用|通車)/,'').trim();
+function ask(k){const s=ST[k],Q=[],uni=(f,bad=()=>false)=>mix([...new Set(ORDER.map(f))].filter(x=>x!==f(k)&&!bad(x))).slice(0,3),add=(q,a,o,w)=>o.length>1&&Q.push({q,a,o:mix([a,...o]),w});
+  if(!s.city.includes(s.n))add(`${s.n}站位在哪裡？`,s.city,uni(x=>ST[x].city),`${s.n}站位在${s.city}。`);
+  add(`${s.n}站是哪一種車站？`,s.type,['地下車站','高架車站','平面車站'].filter(t=>t!==s.type),`${s.n}站是${s.type}。`);
+  add(`${s.n}站的月台怎麼配置？`,s.plat,uni(x=>ST[x].plat,x=>x.includes(s.plat)||s.plat.includes(x)),`月台配置是${s.plat}。`);
+  add(`${s.n}站是什麼時候啟用或通車的？`,day(k),uni(day),`時間是 ${day(k)}。`);
+  const i=ORDER.indexOf(k);if(i<11)add(`從${s.n}站往南，下一座車站是哪裡？`,ST[ORDER[i+1]].n,mix(ORDER.filter(x=>x!==k&&x!==ORDER[i+1])).slice(0,3).map(x=>ST[x].n),`往南的下一站是${ST[ORDER[i+1]].n}。`);else add('從左營站往北，下一座車站是哪裡？','台南',['嘉義','雲林','台中'],'往北的下一站是台南。');
+  add(`這個網站的${s.n}站大廳，展示台放的是什麼？`,s.ex,uni(x=>ST[x].ex),`展示台主題是「${s.ex}」。`);return mix(Q)}
+const GEN=[{q:'月台門打開之前，候車時應該站在哪裡？',a:'黃線後方',o:['黃線後方','月台邊緣','閘門前面'],w:'候車請站在黃線後方，等列車停妥、旅客下車後再上車。'},{q:'車次號碼是奇數，代表列車往哪個方向？',a:'南下',o:['南下','北上','不一定'],w:'奇數車次南下，偶數車次北上。'},{q:'台灣高鐵全線有幾座車站？',a:'12 座',o:['8 座','10 座','12 座','15 座'],w:'從南港到左營共有 12 座車站。'},{q:'台灣高鐵 700T 列車一列有幾節車廂？',a:'12 節',o:['8 節','12 節','16 節'],w:'一列 700T 由 12 節車廂組成。'}];
+X.quiz=k=>{const Q=k?ask(k).slice(0,4):mix([...mix(GEN).slice(0,3),...mix(ORDER).slice(0,7).map(q=>ask(q)[0])]),need=k?3:8;let i=0,ok=0;const show=()=>{const q=Q[i];dlg(`<h2>${k?ST[k].n+'站測驗':'全線挑戰'}</h2><p>第 ${i+1} 題，共 ${Q.length} 題，答對 ${ok} 題</p><div class="say" id="qq">${q.q}</div><div class="opts">${q.o.map((o,j)=>`<button class="b" data-o="${j}">${o}</button>`).join('')}</div><p id="qa" role="status"></p><div class="row"><button class="b p" id="qn" hidden>${i+1<Q.length?'下一題':'看結果'}</button></div>`);$('#dbody').onclick=null;voice.say(q.q);
+    $('#dbody .opts').onclick=e=>{const j=e.target.dataset.o;if(j===undefined||!$('#qn').hidden)return;const r=q.o[j]===q.a;ok+=r;for(const b of $('#dbody .opts').children){b.disabled=true;if(q.o[b.dataset.o]===q.a)b.classList.add('ok');else if(b===e.target)b.classList.add('no')}$('#qa').textContent=(r?'答對了！':'答錯了。')+q.w;voice.say((r?'答對了！':'答錯了。')+q.w);$('#qn').hidden=false;$('#qn').focus()};
+    $('#qn').onclick=()=>{if(++i<Q.length)return show();const pass=ok>=need;if(k&&pass){const s=load();s[k]=s[k]||today();save(s)}if(pass)audio.depart();dlg(`<h2>${pass?(k?`拿到${ST[k].n}站印章！`:'全線挑戰成功！'):'再試一次就會更熟'}</h2><p>答對 ${ok} 題，共 ${Q.length} 題。${k?`答對 ${need} 題就能集章。`:`答對 ${need} 題算挑戰成功。`}</p>${k&&pass?`<div class="stamps one">${stamp(k,load()[k])}</div>`:''}<div class="row"><button class="b p" id="q1">再考一次</button><button class="b" id="q2">看集章本</button></div>`);$('#q1').onclick=()=>X.quiz(k);$('#q2').onclick=X.book}};show()};
+const stamp=(k,d)=>`<button class="stamp${d?' on':''}" data-k="${k}" style="--c:${ST[k].col}"><b>${ST[k].n}</b><span>${d||'尚未集章'}</span></button>`;
+X.book=()=>{const s=load(),n=ORDER.filter(k=>s[k]).length;dlg(`<h2>測驗與集章</h2><p>每一站考 4 題，答對 3 題就能蓋章。目前集到 ${n} 個，共 12 個。點一座車站開始作答。</p><div class="stamps">${ORDER.map(k=>stamp(k,s[k])).join('')}</div><div class="row"><button class="b p" id="qall">全線挑戰 10 題</button>${n?'<button class="b" id="qclr">清除印章</button>':''}</div>${n===12?'<h3>十二站都集滿了</h3><div class="row"><input id="qnm" maxlength="20" placeholder="姓名（可不填）" aria-label="姓名"><button class="b p" id="qcert">下載學習證明</button></div>':''}`,1);$('#dbody').onclick=null;
+  $('#dbody .stamps').onclick=e=>{const b=e.target.closest('[data-k]');if(b){audio.ui();X.quiz(b.dataset.k)}};$('#qall').onclick=()=>X.quiz();if(n)$('#qclr').onclick=e=>{const b=e.target;if(b.dataset.y){save({});X.book()}else{b.dataset.y=1;b.textContent='確定清除？再按一次'}};if(n===12)$('#qcert').onclick=()=>cert($('#qnm').value.trim(),s)};
+const down=(c,name)=>c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},'image/png');
+const F='"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif';
+function cert(name,s){const c=document.createElement('canvas'),W=c.width=1600,H=c.height=1130,g=c.getContext('2d');g.fillStyle='#f7f5f0';g.fillRect(0,0,W,H);g.fillStyle='#22282b';g.fillRect(0,0,W,150);g.fillStyle='#e8630a';g.fillRect(0,150,W,14);g.textAlign='center';g.fillStyle='#fff';g.font=`800 72px ${F}`;g.fillText('學習證明',W/2,102);g.fillStyle='#22282b';g.font=`700 58px ${F}`;g.fillText(name||'高鐵小達人',W/2,270);g.font=`500 34px ${F}`;g.fillText('完成台灣高鐵十二座車站的測驗，集滿全部印章',W/2,335);
+  ORDER.forEach((k,i)=>{const x=215+(i%6)*234,y=505+(i/6|0)*250;g.strokeStyle=g.fillStyle=ST[k].col;g.lineWidth=7;g.beginPath();g.arc(x,y,92,0,7);g.stroke();g.lineWidth=2;g.beginPath();g.arc(x,y,80,0,7);g.stroke();g.font=`800 46px ${F}`;g.fillText(ST[k].n,x,y+10);g.font=`600 20px ${F}`;g.fillText(s[k],x,y+45)});g.fillStyle='#626b70';g.font=`500 26px ${F}`;g.fillText('由「台灣高鐵 3D」教學網站產生，非台灣高鐵公司核發',W/2,1060);down(c,'高鐵3D學習證明.png')}
+// ── 拍照
+X.photo=()=>{C.render();const s=R.domElement,c=document.createElement('canvas'),W=c.width=s.width,h=Math.round(Math.max(44,W*.045));c.height=s.height+h;const g=c.getContext('2d');g.drawImage(s,0,0);g.fillStyle='#22282b';g.fillRect(0,s.height,W,h);g.fillStyle='#e8630a';g.fillRect(0,s.height,W,4);const pl=C.mode==='map'?'全線總覽':C.mode==='station'?ST[C.cur].n+'站':C.ride.id==='手動'?'手動駕駛':C.ride.id+' 次列車';g.textBaseline='middle';g.fillStyle='#fff';g.font=`700 ${h*.42}px ${F}`;g.fillText(`${TITLE}　${pl}`,h*.5,s.height+h/2+2);if(W>700){g.textAlign='right';g.font=`500 ${h*.32}px ${F}`;g.fillStyle='#d5dadc';g.fillText('圖資：國土測繪中心、Esri、OpenStreetMap',W-h*.5,s.height+h/2+2)}down(c,`高鐵3D_${pl}.png`);const f=$('#flash');f.classList.remove('on');void f.offsetWidth;f.classList.add('on');toast('照片已下載。');X.lastPhoto=[c.width,c.height]};
+// ── 分享連結
+const link=o=>location.origin+location.pathname+'#'+new URLSearchParams(o);
+X.state=()=>{const o={};if(C.mode==='ride'&&C.ride&&C.ride.id!=='手動'){o.r=C.ride.id;o.v=C.ride.view;o.t=Math.round(C.T)}else{if(C.mode==='station')o.s=C.cur;const q=C.sph(),b=C.cur&&C.mode==='station'?C.stW[C.cur]:{x:0,z:0};if(!X.walk)o.c=[q.x-b.x,q.y,q.z-b.z,q.d,q.az,q.el].map((n,i)=>+n.toFixed(i>3?3:1)).join('_');else o.w=X.walk.li;if(C.light!=='auto')o.l=C.light}if(X.wx)o.x=X.wx;return o};
+X.share=()=>{const a=link(X.state()),k=C.mode==='station'?C.cur:null,b=link(k?{tour:k}:{tour:'line'}),local=/^(localhost|127\.)/.test(location.hostname);dlg(`<h2>分享連結</h2><h3>現在的畫面</h3><div class="row lk"><input readonly value="${a}" aria-label="畫面連結"><button class="b p" data-c="0">複製</button></div><h3>${k?ST[k].n+'站':'路線與列車'}語音導覽</h3><div class="row lk"><input readonly value="${b}" aria-label="導覽連結"><button class="b p" data-c="1">複製</button></div>${local?'<p>現在是在自己的電腦上執行，這些連結只有這台電腦能開。網站上傳到網路後，再到線上版複製連結給學生。</p>':'<p>把連結貼到教學平臺，學生開啟後會直接看到相同的畫面或導覽。</p>'}`);$('#dbody').onclick=null;for(const e of document.querySelectorAll('#dbody [data-c]'))e.onclick=async()=>{const i=e.previousElementSibling;i.select();try{await navigator.clipboard.writeText(i.value);e.textContent='已複製'}catch{e.textContent='請按 Ctrl+C'}}};
+X.open=()=>{const o=Object.fromEntries(new URLSearchParams(location.hash.slice(1)));if(!Object.keys(o).length)return false;if(+o.x>0&&+o.x<4)X.setWx(+o.x);if(['day','eve','night'].includes(o.l))C.setLight(o.l);
+  if(o.tour){const k=ST[o.tour]?o.tour:null;C.startTour(k?'st':'line',k);return true}
+  if(o.r&&C.sim.trips.some(t=>t.id===o.r)&&isFinite(+o.t)&&o.t){C.T=clamp(+o.t,0,86399);C.board(o.r,['cab','seat','chase','side','top'].includes(o.v)?o.v:'chase');return true}
+  const c=(o.c||'').split('_').map(Number),good=c.length===6&&c.every(isFinite)&&c[3]>0,k=ST[o.s]?o.s:null;if(!k&&!good)return false;
+  (async()=>{if(k)await C.goStation(k,'hall',.8);const b=k?C.stW[k]:{x:0,z:0};if(k&&o.w!==undefined){const I=C.inner[k];X.startWalk(clamp(+o.w|0,0,I?.pl.length||0))}else if(good)C.flyTo({x:c[0]+b.x,y:c[1],z:c[2]+b.z,d:clamp(c[3],3,620000),az:c[4],el:clamp(c[5],-1.5,1.55)},1.2)})();return true};
+return X}
